@@ -58,8 +58,10 @@ export default function SettingsScreen() {
 
   const [visibleFor, setVisibleFor] = useState(60);
   const [goLiveError, setGoLiveError] = useState<string | null>(null);
-  const [oneLiner, setOneLiner] = useState("");
-  const [username, setUsername] = useState("");
+  const [oneLinerDraft, setOneLinerDraft] = useState<string | null>(null);
+  const [usernameDraft, setUsernameDraft] = useState<string | null>(null);
+  const oneLiner = oneLinerDraft ?? visibility.oneLiner;
+  const username = usernameDraft ?? profile.username;
 
   async function handleGoLive() {
     // Going live puts you on the map, so it needs a location first.
@@ -72,11 +74,6 @@ export default function SettingsScreen() {
     setGoLiveError(null);
     settings.goLive(visibleFor, username, oneLiner);
   }
-
-  useEffect(() => {
-    setOneLiner(visibility.oneLiner);
-    setUsername(profile.username);
-  }, [visibility.oneLiner, profile.username]);
 
   useEffect(() => {
     if (!isLive) return;
@@ -159,7 +156,7 @@ export default function SettingsScreen() {
         <TextInput
           style={styles.input}
           value={oneLiner}
-          onChangeText={setOneLiner}
+          onChangeText={setOneLinerDraft}
           placeholder="e.g. Working from a cafe till 5"
           placeholderTextColor={colors.textMuted}
           maxLength={80}
@@ -234,7 +231,7 @@ export default function SettingsScreen() {
         <TextInput
           style={styles.input}
           value={username}
-          onChangeText={setUsername}
+          onChangeText={setUsernameDraft}
           placeholder="What should people call you?"
           placeholderTextColor={colors.textMuted}
           autoCapitalize="none"

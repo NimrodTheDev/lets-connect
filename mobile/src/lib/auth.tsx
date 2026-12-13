@@ -1,4 +1,4 @@
-import {createContext, useContext, useState, type ReactNode, useEffect, useLayoutEffect} from "react";
+import {createContext, useContext, useState, type ReactNode, useLayoutEffect} from "react";
 import { api } from "@/lib/api";
 import {clearToken, loadToken, saveToken} from "@/lib/tokenStorage";
 
@@ -51,7 +51,7 @@ export function AuthProvider({ children }: { children: ReactNode }) {
       await signIn(email, password);
     },
     signOut: () => {
-      api.post("logout",{});
+      void api.post("/logout").catch(() => {});
       clearToken();
       setIsLoggedIn(false);
     },

@@ -1,8 +1,12 @@
+import { registerGlobals } from "@livekit/react-native";
 import { Stack } from "expo-router";
 
 import { colors } from "@/constants/theme";
 import { AuthProvider, useAuth } from "@/lib/auth";
 import { SettingsProvider, useSettings } from "@/lib/settings";
+
+// LiveKit needs its WebRTC globals registered before any room is created.
+registerGlobals();
 
 function RootNavigator() {
   const { isLoggedIn } = useAuth();
@@ -28,6 +32,10 @@ function RootNavigator() {
         <Stack.Protected guard={profile.onboarded}>
           <Stack.Screen name="(tabs)" />
           <Stack.Screen name="settings" options={{ presentation: "modal" }} />
+          <Stack.Screen
+            name="call"
+            options={{ presentation: "fullScreenModal", gestureEnabled: false }}
+          />
         </Stack.Protected>
       </Stack.Protected>
     </Stack>

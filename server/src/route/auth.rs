@@ -1,16 +1,17 @@
-use axum::{Extension, Json};
+use crate::extract::data::ApiJson;
+use crate::route::{AppState, Settings, hash_session};
+use crate::store;
 use axum::http::StatusCode;
+use axum::{Extension, Json};
 use serde::{Deserialize, Serialize};
 use uuid::Uuid;
 use validator::Validate;
-use crate::extract::data::ApiJson;
-use crate::route::{hash_session, AppState, Settings};
 
 #[derive(Deserialize, Debug, Validate)]
 pub struct SignUpPayload {
     #[validate(email(message = "email must be a valid email"))]
     pub email: String,
-    #[validate(length(min=8, message = "password must be at least 8 characters"))]
+    #[validate(length(min = 8, message = "password must be at least 8 characters"))]
     pub password: String,
 }
 
@@ -20,51 +21,65 @@ pub struct LoginResponse {
     pub success: bool,
     pub session: String,
 }
-pub async fn sign_up(Extension(ext): Extension<AppState>, ApiJson(payload): ApiJson<SignUpPayload>)-> Result<StatusCode, StatusCode>{
-    let mut value = ext.users.lock().await;
-    let exists = value.iter().any(|(email, _)| email == &payload.email);
-    if exists {
+pub async fn sign_up(
+    Extension(ext): Extension<AppState>,
+    ApiJson(payload): ApiJson<SignUpPayload>,
+) -> Result<StatusCode, (StatusCode, String)> {
+    let mut users = ext.users.lock().await;
+    if users.iter().any(|(email, _)| email == &payload.email) {
         // 409: an account with this email already exists.
-        Err(StatusCode::CONFLICT)
-    }else{
-        ext.settings.lock().await.insert(payload.email.clone(), Settings{
-            display_name: None,
-            email: payload.email.clone(),
-            avatar_url: None,
-            interests: None,
-            onboarded: false,
-            radius_km: 0,
-            tags: None,
-            live_until: None,
-            one_liner: None,
-            approximate_location: false,
-            status: None,
-            can_ask_again: false,
-            is_live: false,
-            onboarding_completed: false,
-            onboarding_next_step: None,
-            last_seen_at: None,
-        });
-        value.push((payload.email, payload.password));
-        Ok(StatusCode::CREATED)
+        return Err((
+            StatusCode::CONFLICT,
+            "An account with this email already exists.".to_string(),
+        ));
     }
+
+    let password_hash = store::hash_password(&payload.password).map_err(|error| {
+        (
+            StatusCode::INTERNAL_SERVER_ERROR,
+            format!("Could not secure the password: {error}"),
+        )
+    })?;
+
+    ext.settings.lock().await.insert(
+        payload.email.clone(),
+        Settings {
+            email: payload.email.clone(),
+            ..Settings::default()
+        },
+    );
+    users.push((payload.email, password_hash));
+    drop(users);
+
+    ext.persist().await;
+    Ok(StatusCode::CREATED)
 }
 
+pub async fn login(
+    Extension(ext): Extension<AppState>,
+    ApiJson(payload): ApiJson<SignUpPayload>,
+) -> Result<Json<LoginResponse>, StatusCode> {
+    let valid = {
+        let users = ext.users.lock().await;
+        users
+            .iter()
+            .find(|(email, _)| email == &payload.email)
+            .map(|(_, password_hash)| store::verify_password(&payload.password, password_hash))
+            .unwrap_or(false)
+    };
 
-pub async fn login(Extension(ext): Extension<AppState>, ApiJson(payload): ApiJson<SignUpPayload>)->Result<Json<LoginResponse>, StatusCode>{
-    let value = ext.users.lock().await;
-    let valid = value
-        .iter()
-        .any(|(email, password)| email == &payload.email && password == &payload.password);
     if valid {
         let session = Uuid::new_v4();
-        ext.sessions.lock().await.insert(payload.email.clone(), hash_session(&session));
-        Ok(Json(LoginResponse{
+        ext.sessions
+            .lock()
+            .await
+            .insert(payload.email.clone(), hash_session(&session));
+        Ok(Json(LoginResponse {
             email: payload.email.clone(),
             success: true,
             session: session.to_string(),
         }))
-    }else{
+    } else {
         // Same response for unknown email and wrong password, so the API
         // doesn't reveal which emails have accounts.
         Err(StatusCode::UNAUTHORIZED)

@@ -1,7 +1,7 @@
-use std::time::Duration;
 use axum::{Extension, http::StatusCode};
 use chrono::Utc;
-use tokio::time::{interval, MissedTickBehavior};
+use std::time::Duration;
+use tokio::time::{MissedTickBehavior, interval};
 
 use crate::extract::current_user::CurrentUser;
 use crate::route::AppState;

@@ -1,9 +1,9 @@
 import {isRunningInExpoGo} from "expo";
 import * as Location from "expo-location";
-import {LocationAccuracy} from "expo-location";
 import {createContext, type ReactNode, useContext, useEffect, useState,} from "react";
 import {AppState, Platform} from "react-native";
 import {api} from "@/lib/api";
+import {useAuth} from "@/lib/auth";
 
 // ---------- Types ----------
 
@@ -121,6 +121,7 @@ const unknownPermission: PermissionState = {
 const SettingsContext = createContext<SettingsContextValue | null>(null);
 
 export function SettingsProvider({ children }: { children: ReactNode }) {
+  const { isLoggedIn } = useAuth();
   const [settings, setSettings] = useState<StoredSettings>(defaultSettings);
   const [locationPermission, setLocationPermission] =
     useState<PermissionState>(unknownPermission);
@@ -172,8 +173,10 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
     })
   }
   useEffect(() => {
+    // Only fetch once we have a session; /settings needs the bearer token.
+    if (!isLoggedIn) return;
     getSettings();
-  }, [refetch]);
+  }, [refetch, isLoggedIn]);
 
   // Check permissions (without prompting) on start and whenever the app
   // comes back to the foreground — the user may have changed them in the
@@ -306,7 +309,7 @@ export function SettingsProvider({ children }: { children: ReactNode }) {
       api.post("/settings", {
         live_until:  Date.now() + minutes * 60_000,
         one_liner: oneLiner,
-        username
+        display_name: username
       }).then(()=>{
         console.log("called")
         setRefetch((e)=> !e);
